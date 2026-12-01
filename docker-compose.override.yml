@@ -1,6 +1,6 @@
 services:
   assets:
-    image: nginx:1.27-alpine
+    image: nginx:1.30.8-alpine
     restart: unless-stopped
     volumes:
       - ./apps/assets:/usr/share/nginx/html:ro
@@ -15,7 +15,7 @@ services:
       - "traefik.http.services.assets.loadbalancer.server.port=80"
       - "traefik.http.services.assets.loadbalancer.passHostHeader=true"
   chat:
-    image: nginx:1.27-alpine
+    image: nginx:1.30.8-alpine
     restart: unless-stopped
     volumes:
       - ./apps/chat:/usr/share/nginx/html:ro
