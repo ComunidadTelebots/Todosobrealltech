@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import staticArticles from '../data/staticArticles.js';
+import { newsLocales, translationsFor } from '../data/publishedNewsTranslations.js';
 
 const router = Router();
 
@@ -211,13 +212,25 @@ function renderTagLinks(tags) {
   ).join(' ') + '</p>';
 }
 
-function renderArticleHtml(article, related = []) {
-  const webUrl = `${SITE_URL}/noticias/${encodeURIComponent(article.slug)}`;
+function renderArticleHtml(article, related = [], lang = 'es', translations = {}) {
+  const ui = newsLocales[lang];
+  const baseUrl = `${SITE_URL}/noticias/${encodeURIComponent(article.slug)}`;
+  const linkFor = code => code === 'es' ? baseUrl : `${SITE_URL}/${code}/noticias/${encodeURIComponent(article.slug)}`;
+  const webUrl = linkFor(lang);
+  const variants = Object.keys(translations);
+  const offered = ['es', ...variants];
+  const hreflang = variants.length ? offered.map(code =>
+    `<link rel="alternate" hreflang="${code}" href="${escapeHtml(linkFor(code))}" />`
+  ).join('') + `<link rel="alternate" hreflang="x-default" href="${escapeHtml(baseUrl)}" />` : '';
+  const languageLinks = variants.length ? `<p class="article-languages"><b>${ui.languages}:</b> ${offered.map(code =>
+    code === lang ? `<strong>${newsLocales[code].name}</strong>`
+      : `<a lang="${code}" hreflang="${code}" href="${escapeHtml(linkFor(code))}">${newsLocales[code].name}</a>`
+  ).join(' · ')}</p>` : '';
   const image = article.image || DEFAULT_OG_IMAGE;
   const title = escapeHtml(article.title);
   const description = escapeHtml(article.summary || article.description || article.title);
   const authorMeta = article.author ? `<meta name="author" content="${escapeHtml(article.author)}" />` : '';
-  const review = article.editor ? `<p class="editor">Edición: ${escapeHtml(article.editor)}</p>` : '';
+  const review = article.editor ? `<p class="editor">${ui.editor}: ${escapeHtml(article.editor)}</p>` : '';
   const summaryHtml = article.summary && article.bodyParas.length && !article.bodyParas.includes(article.summary)
     ? `<p class="summary">${escapeHtml(article.summary)}</p>` : '';
   const { body, tags } = splitEditorialTags(article.bodyParas);
@@ -234,15 +247,15 @@ function renderArticleHtml(article, related = []) {
     : '';
 
   const bodyHtml = body.length
-    ? renderBody(body, article.category)
+    ? (lang === 'es' ? renderBody(body, article.category) : body.map(p => `<p>${escapeHtml(p)}</p>`).join('\n'))
     : `      <p>${description}</p>`;
 
   const sourceHtml = article.source
-    ? `\n      <p class="source">Fuente: <a href="${escapeHtml(article.source.url)}" rel="noopener noreferrer">${escapeHtml(article.source.label)}</a></p>`
+    ? `\n      <p class="source">${ui.source}: <a href="${escapeHtml(article.source.url)}" rel="noopener noreferrer">${escapeHtml(article.source.label)}</a></p>`
     : '';
 
   const relatedHtml = related.length
-    ? `\n      <section class="related">\n        <h2>Artículos relacionados</h2>\n        <ul>\n`
+    ? `\n      <section class="related">\n        <h2>${ui.related}</h2>\n        <ul>\n`
       + related
         .map((r) => `          <li><a href="${escapeHtml(`${SITE_URL}/noticias/${encodeURIComponent(r.slug)}`)}">${escapeHtml(r.title)}</a></li>`)
         .join('\n')
@@ -250,7 +263,7 @@ function renderArticleHtml(article, related = []) {
     : '';
 
   return `<!doctype html>
-<html lang="es">
+<html lang="${lang}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -258,6 +271,7 @@ function renderArticleHtml(article, related = []) {
     <meta name="description" content="${description}" />
     ${authorMeta}
     <link rel="canonical" href="${escapeHtml(webUrl)}" />
+    ${hreflang}
 
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
@@ -265,7 +279,7 @@ function renderArticleHtml(article, related = []) {
     <meta property="og:description" content="${description}" />
     <meta property="og:url" content="${escapeHtml(webUrl)}" />
     <meta property="og:image" content="${escapeHtml(image)}" />
-    <meta property="og:locale" content="es_ES" />
+    <meta property="og:locale" content="${ui.locale}" />
     ${metaPublished}
     ${metaCategory}
 
@@ -293,9 +307,9 @@ function renderArticleHtml(article, related = []) {
   </head>
   <body>
     <article>
-      <h1>${title}</h1>${summaryHtml}${figureHtml}
+      <h1>${title}</h1>${figureHtml}${summaryHtml}
 ${bodyHtml}${sourceHtml}${review}${renderTagLinks(tags)}
-      <p class="original"><a href="${escapeHtml(webUrl)}">Leer en ${escapeHtml(SITE_NAME)} →</a></p>${relatedHtml}
+      <p class="original"><a href="${escapeHtml(baseUrl)}">${lang === 'es' ? `Leer en ${escapeHtml(SITE_NAME)}` : ui.back} →</a></p>${languageLinks}${relatedHtml}
     </article>
   </body>
 </html>`;
@@ -331,9 +345,21 @@ router.get('/:slug', async (req, res) => {
       return res.status(404).send(renderNotFoundHtml(slug));
     }
 
-    const related = await findRelated(article.category, article.slug);
+    const baseUrl = `${SITE_URL}/noticias/${encodeURIComponent(slug)}`;
+    const lang = req.query.lang ?? 'es';
+    const translations = translationsFor(article.slug);
+    if (typeof lang !== 'string' || !Object.hasOwn(newsLocales, lang)
+      || (lang !== 'es' && !Object.hasOwn(translations, lang))) {
+      res.set('Cache-Control', 'no-store');
+      return res.redirect(302, baseUrl);
+    }
+    const localized = lang === 'es' ? article : {
+      ...article, ...translations[lang], summary: '', description: translations[lang].bodyParas[0],
+    };
+    const related = lang === 'es' ? await findRelated(article.category, article.slug) : [];
+    res.set('Content-Language', lang);
     res.set('Cache-Control', 'public, max-age=300');
-    return res.send(renderArticleHtml(article, related));
+    return res.send(renderArticleHtml(localized, related, lang, translations));
   } catch {
     res.set('Content-Type', 'text/html; charset=utf-8');
     return res.status(500).send(renderNotFoundHtml(slug));

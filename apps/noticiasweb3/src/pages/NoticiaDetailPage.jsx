@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import CommunitySuggestions from '../components/CommunitySuggestions.jsx';
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -242,6 +243,14 @@ export default function NoticiaDetailPage({ siteVersion }) {
         )}
       </div>
 
+      {article.slug === 'apple-ios-27-airpods-google-cast' && (
+        <nav aria-label="Idiomas de esta noticia" style={{margin: '1em 0'}}>
+          Idiomas: <strong>Español</strong>{' · '}
+          {Object.entries({ca: 'Català', gl: 'Galego', en: 'English', it: 'Italiano'}).map(([code, label], index) => (
+            <Fragment key={code}>{index > 0 && ' · '}<a href={`/${code}/noticias/${article.slug}`} lang={code} hrefLang={code}>{label}</a></Fragment>
+          ))}
+        </nav>
+      )}
       <ArticleFacts key={article.slug} article={article} record={pbRecord} text={pbRecord?.contenido || extractText(article.body)} published={toIso(article, pbRecord)} />
 
       <div className="article-body">{article.body}</div>
