@@ -112,7 +112,22 @@ export default function NoticiasPage({ siteVersion, appPlatform }) {
   const { isAuthenticated } = useAuth();
   const [activeEgg, setActiveEgg] = useState(null);
   const eggTimer = useRef(null);
+const NORMAL_TAG = /^[\p{L}\p{M}\p{N}_]{1,48}$/u;
+const TAG_LINE = /^(?:#[\p{L}\p{M}\p{N}_]{1,48})(?:[ \t]+#[\p{L}\p{M}\p{N}_]{1,48})*$/u;
+function normalizeTag(input) {
+  const clean = String(input || '').trim().normalize('NFC');
+  return NORMAL_TAG.test(clean) ? clean.toLocaleLowerCase('es') : '';
+}
+function trailingTags(text) {
+  const lines = String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const tags = [];
+  while (lines.length > 1 && TAG_LINE.test(lines.at(-1)))
+    tags.unshift(...lines.pop().split(/[ \t]+/).map(x => normalizeTag(x.slice(1))));
+  return [...new Set(tags)].slice(0, 20);
+}
+
   const [searchParams, setSearchParams] = useSearchParams();
+  const tagFilter = normalizeTag(searchParams.get('tag'));
   const initialTab = searchParams.get('tab') === 'blog' ? 'blog' : 'noticias';
   const [activeTab, setActiveTab] = useState(initialTab);
   const [query, setQuery] = useState('');
@@ -229,6 +244,7 @@ export default function NoticiasPage({ siteVersion, appPlatform }) {
   const visible = useMemo(() => {
     const pbNormalized = pbArticles.map((r) => ({
       id: `pb-${r.id}`,
+      tags: trailingTags(r.contenido),
       slug: r.slug,
       title: r.titulo,
       date: r.fecha || '',
@@ -291,22 +307,31 @@ export default function NoticiasPage({ siteVersion, appPlatform }) {
       ? byCat.filter((a) => toMonthKey(a.date) === activeMonthKey)
       : byCat;
 
+  const byTag = tagFilter ? byDate.filter(a => a.tags?.includes(tagFilter)) : byDate;
   const filtered = query.trim()
-    ? byDate.filter((a) =>
+    ? byTag.filter((a) =>
         a.title.toLowerCase().includes(query.toLowerCase()) ||
         a.date.toLowerCase().includes(query.toLowerCase())
       )
-    : byDate;
+    : byTag;
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const paginated = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
 
   // Reset to page 1 when filters change
-  useEffect(() => { setPage(1); }, [activeCategory, activeDateKey, activeMonthKey, query, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPage(1); }, [activeCategory, activeDateKey, activeMonthKey, query, activeTab, tagFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div id="main">
+      {tagFilter && <p role="status">Etiqueta #{tagFilter}{' '}
+        <button type="button" onClick={() => setSearchParams(prev => {
+          const next = new URLSearchParams(prev);
+          next.delete('tag');
+          next.delete('page');
+          return next;
+        })}>Quitar filtro</button>
+      </p>}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '4px' }}>
         <h1 style={{ margin: 0 }}>Novedades y Noticias</h1>
         {isAuthenticated && (
