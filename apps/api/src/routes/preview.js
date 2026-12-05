@@ -50,9 +50,22 @@ function splitParagraphs(text = '') {
 // through unchanged. Returns null when there is no image (caller falls back to
 // og-default.png).
 function resolveImageUrl(raw, record) {
-  if (!raw) return null;
-  if (/^https?:\/\//i.test(raw)) return raw;
-  return `${PB_HOST}/api/files/${record.collectionId}/${record.id}/${encodeURIComponent(raw)}`;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  if (/^https?:/i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== 'https:' || url.username || url.password) return null;
+      const host = url.hostname;
+      if (!host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host)
+        || host.endsWith('.local') || host.endsWith('.internal')) return null;
+      return url.href;
+    } catch { return null; }
+  }
+  if (!/^[\w.-]+\.(png|jpe?g|gif|webp|avif)$/i.test(raw)
+    || !/^[a-z0-9_]+$/i.test(record.collectionId || '')
+    || !/^[a-z0-9]+$/i.test(record.id || '')) return null;
+  // This is the existing public PocketBase proxy used by NoticiasWeb3.
+  return `https://todosobreall.tech/hcgi/platform/api/files/${record.collectionId}/${record.id}/${encodeURIComponent(raw)}`;
 }
 
 async function findArticle(slug) {
@@ -70,7 +83,10 @@ async function findArticle(slug) {
           title: r.titulo || '',
           category: r.categoria || '',
           displayDate: r.fecha || displayDate(r.created),
-          publishedIso: toIso(r.created || r.fecha),
+          publishedIso: toIso(r.published_at || r.created),
+          author: r.autor || '',
+          editor: r.editor || '',
+          summary: r.resumen || '',
           bodyParas: splitParagraphs(r.contenido),
           description: (r.contenido || '').replace(/\s+/g, ' ').trim().slice(0, 200),
           image: resolveImageUrl(r.imagen || r.image || r.cover, r),
@@ -90,7 +106,10 @@ async function findArticle(slug) {
       title: a.title || '',
       category: a.category || '',
       displayDate: displayDate(a.date),
-      publishedIso: toIso(a.date),
+      publishedIso: /^\d{4}-\d{2}-\d{2}T/.test(a.date || '') ? toIso(a.date) : null,
+      author: a.author || '',
+      editor: a.editor || '',
+      summary: a.summary || '',
       bodyParas: splitParagraphs(a.description),
       description: (a.description || '').slice(0, 200),
       image: null,
@@ -173,11 +192,35 @@ function renderBody(paras, category) {
     .join('\n');
 }
 
+// Link only dedicated tag lines, not social handles, inline # signs or code.
+const TAG = String.raw`#[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]{0,47}`;
+const TAG_LINE = new RegExp(`^${TAG}(?:[ \t]+${TAG})*$`, 'u');
+
+function splitEditorialTags(paras) {
+  const body = [...paras];
+  const lines = [];
+  while (body.length > 1 && TAG_LINE.test(body.at(-1))) lines.unshift(body.pop());
+  const tags = [...new Set(lines.flatMap(line => line.split(/\s+/)).map(t => t.slice(1)))];
+  return { body, tags: tags.slice(0, 20) };
+}
+
+function renderTagLinks(tags) {
+  if (!tags.length) return '';
+  return '<p class="article-tags">' + tags.map(tag =>
+    `<a href="${escapeHtml(`${SITE_URL}/noticias?tag=${encodeURIComponent(tag)}`)}">#${escapeHtml(tag)}</a>`
+  ).join(' ') + '</p>';
+}
+
 function renderArticleHtml(article, related = []) {
   const webUrl = `${SITE_URL}/noticias/${encodeURIComponent(article.slug)}`;
   const image = article.image || DEFAULT_OG_IMAGE;
   const title = escapeHtml(article.title);
-  const description = escapeHtml(article.description || article.title);
+  const description = escapeHtml(article.summary || article.description || article.title);
+  const authorMeta = article.author ? `<meta name="author" content="${escapeHtml(article.author)}" />` : '';
+  const review = article.editor ? `<p class="editor">Edición: ${escapeHtml(article.editor)}</p>` : '';
+  const summaryHtml = article.summary && article.bodyParas.length && !article.bodyParas.includes(article.summary)
+    ? `<p class="summary">${escapeHtml(article.summary)}</p>` : '';
+  const { body, tags } = splitEditorialTags(article.bodyParas);
 
   const metaCategory = article.category
     ? `<meta property="article:section" content="${escapeHtml(article.category)}" />`
@@ -190,8 +233,8 @@ function renderArticleHtml(article, related = []) {
     ? `\n      <figure>\n        <img src="${escapeHtml(article.image)}" alt="${title}" />\n      </figure>`
     : '';
 
-  const bodyHtml = article.bodyParas.length
-    ? renderBody(article.bodyParas, article.category)
+  const bodyHtml = body.length
+    ? renderBody(body, article.category)
     : `      <p>${description}</p>`;
 
   const sourceHtml = article.source
@@ -213,7 +256,7 @@ function renderArticleHtml(article, related = []) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} — ${escapeHtml(SITE_NAME)}</title>
     <meta name="description" content="${description}" />
-    <meta name="author" content="${escapeHtml(SITE_NAME)}" />
+    ${authorMeta}
     <link rel="canonical" href="${escapeHtml(webUrl)}" />
 
     <meta property="og:type" content="article" />
@@ -250,8 +293,8 @@ function renderArticleHtml(article, related = []) {
   </head>
   <body>
     <article>
-      <h1>${title}</h1>${figureHtml}
-${bodyHtml}${sourceHtml}
+      <h1>${title}</h1>${summaryHtml}${figureHtml}
+${bodyHtml}${sourceHtml}${review}${renderTagLinks(tags)}
       <p class="original"><a href="${escapeHtml(webUrl)}">Leer en ${escapeHtml(SITE_NAME)} →</a></p>${relatedHtml}
     </article>
   </body>

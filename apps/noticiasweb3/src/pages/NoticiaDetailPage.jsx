@@ -1,3 +1,4 @@
+import CommunitySuggestions from '../components/CommunitySuggestions.jsx';
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import articles from '../data/articles.jsx';
@@ -40,8 +41,8 @@ function setCanonical(href) {
 // ISO `created`; static articles only expose Spanish prose + year, so fall back
 // to the start of that year rather than emitting an unparseable string.
 function toIso(article, pbRecord) {
-  const raw = pbRecord?.created || pbRecord?.fecha;
-  if (raw) {
+  const raw = pbRecord?.fecha_publicacion || article.datePublished || pbRecord?.fecha;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/i.test(raw || '')) {
     const d = new Date(raw);
     if (!Number.isNaN(d.getTime())) return d.toISOString();
   }
@@ -251,6 +252,7 @@ export default function NoticiaDetailPage({ siteVersion }) {
       })()}
 
       <RelatedNews category={article.category} excludeSlug={article.slug} />
+      <CommunitySuggestions />
 
       <div style={{ marginTop: '24px', borderTop: '1px solid #ddd', paddingTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
         <Link to="/noticias">← Volver a noticias</Link>
