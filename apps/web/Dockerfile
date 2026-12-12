@@ -1,4 +1,4 @@
-FROM node:24.22.3-slim AS build
+FROM node:24.24.0-slim AS build
 
 WORKDIR /repo
 
