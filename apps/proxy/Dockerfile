@@ -1,4 +1,4 @@
-FROM node:22-slim AS build
+FROM node:22.24.0-slim AS build
 
 WORKDIR /repo
 
@@ -18,7 +18,7 @@ ENV VITE_ASSETS_URL=$VITE_ASSETS_URL
 
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.8-alpine
 
 COPY apps/proxy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/proxy/dist /usr/share/nginx/html
