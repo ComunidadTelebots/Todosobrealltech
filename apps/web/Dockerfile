@@ -17,7 +17,7 @@ ENV VITE_RELEASE_CHANNEL=$VITE_RELEASE_CHANNEL
 ENV VITE_RELEASE_VERSION=$VITE_RELEASE_VERSION
 RUN npm run build --prefix apps/web
 
-FROM nginx:1.30.8-alpine
+FROM nginx:1.30.9-alpine
 
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/dist/apps/web /usr/share/nginx/html
