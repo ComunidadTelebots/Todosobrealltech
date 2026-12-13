@@ -18,7 +18,7 @@ ENV VITE_ASSETS_URL=$VITE_ASSETS_URL
 
 RUN npm run build
 
-FROM nginx:1.30.8-alpine
+FROM nginx:1.30.9-alpine
 
 COPY apps/proxy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/proxy/dist /usr/share/nginx/html
