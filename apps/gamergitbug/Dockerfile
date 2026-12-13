@@ -14,7 +14,7 @@ ENV VITE_GOOGLE_ANALYTICS_ID=$VITE_GOOGLE_ANALYTICS_ID
 
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.9-alpine
 
 COPY apps/gamergitbug/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/gamergitbug/dist /usr/share/nginx/html
