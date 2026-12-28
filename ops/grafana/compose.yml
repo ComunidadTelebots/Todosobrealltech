@@ -32,7 +32,7 @@ services:
       traefik.http.services.alltech-grafana.loadbalancer.server.port: "3000"
     restart: unless-stopped
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=15d, --storage.tsdb.retention.size=2GB]
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
